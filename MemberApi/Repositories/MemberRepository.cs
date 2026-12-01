@@ -33,4 +33,17 @@ public class MemberRepository : IMemberRepository
         await _context.SaveChangesAsync();
         return member;
     }
+
+    public async Task UpdatePasswordAsync(int memberId, string passwordHash, DateTime updatedAt)
+    {
+        var member = await _context.Members.FirstOrDefaultAsync(m => m.MemberId == memberId);
+        if (member is null)
+        {
+            return;
+        }
+
+        member.PasswordHash = passwordHash;
+        member.UpdatedAt = updatedAt;
+        await _context.SaveChangesAsync();
+    }
 }

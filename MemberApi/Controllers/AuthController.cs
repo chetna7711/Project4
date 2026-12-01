@@ -23,4 +23,29 @@ public class AuthController : ControllerBase
         var response = await _authService.LoginAsync(request);
         return Ok(response);
     }
+
+    [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    public async Task<ActionResult<ForgotPasswordResponse>> ForgotPassword([FromBody] ForgotPasswordRequest request)
+    {
+        var response = await _authService.ForgotPasswordAsync(request);
+        return Ok(response);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("verify-security-answer")]
+    public async Task<ActionResult<VerifySecurityAnswerResponse>> VerifySecurityAnswer(
+        [FromBody] VerifySecurityAnswerRequest request)
+    {
+        var response = await _authService.VerifySecurityAnswerAsync(request);
+        return Ok(response);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    public async Task<ActionResult<MessageResponse>> ResetPassword([FromBody] ResetPasswordRequest request)
+    {
+        var response = await _authService.ResetPasswordAsync(request);
+        return Ok(response);
+    }
 }
