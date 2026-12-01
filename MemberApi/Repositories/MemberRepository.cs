@@ -20,6 +20,13 @@ public class MemberRepository : IMemberRepository
             .AnyAsync(m => m.Email == email);
     }
 
+    public async Task<Member?> GetByEmailAsync(string email)
+    {
+        return await _context.Members
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.Email == email);
+    }
+
     public async Task<Member> AddAsync(Member member)
     {
         _context.Members.Add(member);
