@@ -27,6 +27,13 @@ public class MemberRepository : IMemberRepository
             .FirstOrDefaultAsync(m => m.Email == email);
     }
 
+    public async Task<Member?> GetByIdAsync(int memberId)
+    {
+        return await _context.Members
+            .AsNoTracking()
+            .FirstOrDefaultAsync(m => m.MemberId == memberId);
+    }
+
     public async Task<Member?> GetByIdWithDetailsAsync(int memberId)
     {
         return await _context.Members

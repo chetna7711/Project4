@@ -48,4 +48,17 @@ public class AuthController : ControllerBase
         var response = await _authService.ResetPasswordAsync(request);
         return Ok(response);
     }
+
+    [Authorize]
+    [HttpPost("logout")]
+    public ActionResult<MessageResponse> Logout()
+    {
+        // Version 1 keeps no token blacklist or revocation table on the server.
+        // The token stays valid until it expires (60 minutes), so the client must delete it.
+        // Once the token expires, the member has to log in again.
+        return Ok(new MessageResponse
+        {
+            Message = "Logged out successfully"
+        });
+    }
 }

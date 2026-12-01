@@ -14,9 +14,10 @@ public class MemberServiceTests
     private readonly HashingService _hashingService = new();
     private readonly RegisterRequestValidator _validator = new();
     private readonly UpdateProfileRequestValidator _updateProfileValidator = new();
+    private readonly ChangePasswordRequestValidator _changePasswordValidator = new();
 
     private MemberService CreateService() =>
-        new(_memberRepositoryMock.Object, _hashingService, _validator, _updateProfileValidator);
+        new(_memberRepositoryMock.Object, _hashingService, _validator, _updateProfileValidator, _changePasswordValidator);
 
     private static RegisterRequest CreateValidRequest() => new()
     {
@@ -327,5 +328,134 @@ public class MemberServiceTests
 
         Assert.Contains(ex.Errors, e => e.Field == "address.postalCode");
         _memberRepositoryMock.Verify(r => r.GetByIdForUpdateAsync(It.IsAny<int>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_ValidRequest_UpdatesPasswordHashAndReturnsSuccess()
+    {
+        var member = new Member
+        {
+            MemberId = 101,
+            PasswordHash = _hashingService.HashPassword("Strong@123")
+        };
+        string? savedHash = null;
+
+        _memberRepositoryMock
+            .Setup(r => r.GetByIdAsync(101))
+            .ReturnsAsync(member);
+
+        _memberRepositoryMock
+            .Setup(r => r.UpdatePasswordAsync(101, It.IsAny<string>(), It.IsAny<DateTime>()))
+            .Callback<int, string, DateTime>((_, hash, _) => savedHash = hash)
+            .Returns(Task.CompletedTask);
+
+        var result = await CreateService().ChangePasswordAsync(101, new ChangePasswordRequest
+        {
+            CurrentPassword = "Strong@123",
+            NewPassword = "NewStrong@456",
+            ConfirmPassword = "NewStrong@456"
+        });
+
+        Assert.Equal("Password changed successfully", result.Message);
+        Assert.NotNull(savedHash);
+        Assert.NotEqual("NewStrong@456", savedHash);
+        Assert.True(_hashingService.VerifyPassword("NewStrong@456", savedHash));
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WrongCurrentPassword_ThrowsUnauthorizedException()
+    {
+        var member = new Member
+        {
+            MemberId = 101,
+            PasswordHash = _hashingService.HashPassword("Strong@123")
+        };
+
+        _memberRepositoryMock
+            .Setup(r => r.GetByIdAsync(101))
+            .ReturnsAsync(member);
+
+        var ex = await Assert.ThrowsAsync<UnauthorizedException>(() =>
+            CreateService().ChangePasswordAsync(101, new ChangePasswordRequest
+            {
+                CurrentPassword = "Wrong@123",
+                NewPassword = "NewStrong@456",
+                ConfirmPassword = "NewStrong@456"
+            }));
+
+        Assert.Equal("Current password is incorrect", ex.Message);
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_SameAsCurrentPassword_ThrowsAppValidationException()
+    {
+        var member = new Member
+        {
+            MemberId = 101,
+            PasswordHash = _hashingService.HashPassword("Strong@123")
+        };
+
+        _memberRepositoryMock
+            .Setup(r => r.GetByIdAsync(101))
+            .ReturnsAsync(member);
+
+        var ex = await Assert.ThrowsAsync<AppValidationException>(() =>
+            CreateService().ChangePasswordAsync(101, new ChangePasswordRequest
+            {
+                CurrentPassword = "Strong@123",
+                NewPassword = "Strong@123",
+                ConfirmPassword = "Strong@123"
+            }));
+
+        Assert.Contains(ex.Errors, e =>
+            e.Field == "newPassword" && e.Message == "New password must differ from the current password");
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_MismatchedPasswords_ThrowsAppValidationException()
+    {
+        var member = new Member
+        {
+            MemberId = 101,
+            PasswordHash = _hashingService.HashPassword("Strong@123")
+        };
+
+        _memberRepositoryMock
+            .Setup(r => r.GetByIdAsync(101))
+            .ReturnsAsync(member);
+
+        var ex = await Assert.ThrowsAsync<AppValidationException>(() =>
+            CreateService().ChangePasswordAsync(101, new ChangePasswordRequest
+            {
+                CurrentPassword = "Strong@123",
+                NewPassword = "NewStrong@456",
+                ConfirmPassword = "Different@456"
+            }));
+
+        Assert.Contains(ex.Errors, e => e.Field == "confirmPassword");
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WeakPassword_ThrowsAppValidationException()
+    {
+        var member = new Member
+        {
+            MemberId = 101,
+            PasswordHash = _hashingService.HashPassword("Strong@123")
+        };
+
+        _memberRepositoryMock
+            .Setup(r => r.GetByIdAsync(101))
+            .ReturnsAsync(member);
+
+        var ex = await Assert.ThrowsAsync<AppValidationException>(() =>
+            CreateService().ChangePasswordAsync(101, new ChangePasswordRequest
+            {
+                CurrentPassword = "Strong@123",
+                NewPassword = "weak",
+                ConfirmPassword = "weak"
+            }));
+
+        Assert.Contains(ex.Errors, e => e.Field == "newPassword");
     }
 }

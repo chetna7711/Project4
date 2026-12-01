@@ -13,17 +13,20 @@ public class MemberService : IMemberService
     private readonly IHashingService _hashingService;
     private readonly IValidator<RegisterRequest> _registerValidator;
     private readonly IValidator<UpdateProfileRequest> _updateProfileValidator;
+    private readonly IValidator<ChangePasswordRequest> _changePasswordValidator;
 
     public MemberService(
         IMemberRepository memberRepository,
         IHashingService hashingService,
         IValidator<RegisterRequest> registerValidator,
-        IValidator<UpdateProfileRequest> updateProfileValidator)
+        IValidator<UpdateProfileRequest> updateProfileValidator,
+        IValidator<ChangePasswordRequest> changePasswordValidator)
     {
         _memberRepository = memberRepository;
         _hashingService = hashingService;
         _registerValidator = registerValidator;
         _updateProfileValidator = updateProfileValidator;
+        _changePasswordValidator = changePasswordValidator;
     }
 
     public async Task<RegisterResponse> RegisterAsync(RegisterRequest request)
@@ -98,6 +101,44 @@ public class MemberService : IMemberService
         await _memberRepository.SaveProfileUpdateAsync(member, newEducations, newEmployments);
 
         return MapToProfileResponse(member);
+    }
+
+    public async Task<MessageResponse> ChangePasswordAsync(int memberId, ChangePasswordRequest request)
+    {
+        var requiredResult = await _changePasswordValidator.ValidateAsync(
+            request,
+            options => options.IncludeRuleSets(ChangePasswordRequestValidator.RequiredFieldsRuleSet));
+        if (!requiredResult.IsValid)
+        {
+            throw new AppValidationException(requiredResult.ToErrorDetails());
+        }
+
+        var member = await _memberRepository.GetByIdAsync(memberId);
+        if (member is null)
+        {
+            throw new NotFoundException("Member not found");
+        }
+
+        if (!_hashingService.VerifyPassword(request.CurrentPassword, member.PasswordHash))
+        {
+            throw new UnauthorizedException("Current password is incorrect");
+        }
+
+        var passwordResult = await _changePasswordValidator.ValidateAsync(
+            request,
+            options => options.IncludeRuleSets(ChangePasswordRequestValidator.PasswordRulesRuleSet));
+        if (!passwordResult.IsValid)
+        {
+            throw new AppValidationException(passwordResult.ToErrorDetails());
+        }
+
+        var newPasswordHash = _hashingService.HashPassword(request.NewPassword);
+        await _memberRepository.UpdatePasswordAsync(member.MemberId, newPasswordHash, DateTime.UtcNow);
+
+        return new MessageResponse
+        {
+            Message = "Password changed successfully"
+        };
     }
 
     private static void ApplyProfileDetails(Member member, IProfileDetails source)

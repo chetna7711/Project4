@@ -42,4 +42,13 @@ public class MembersController : ControllerBase
         var response = await _memberService.UpdateProfileAsync(memberId, request);
         return Ok(response);
     }
+
+    [Authorize]
+    [HttpPost("me/change-password")]
+    public async Task<ActionResult<MessageResponse>> ChangePassword([FromBody] ChangePasswordRequest request)
+    {
+        var memberId = User.GetMemberId();
+        var response = await _memberService.ChangePasswordAsync(memberId, request);
+        return Ok(response);
+    }
 }
