@@ -12,15 +12,18 @@ public class MemberService : IMemberService
     private readonly IMemberRepository _memberRepository;
     private readonly IHashingService _hashingService;
     private readonly IValidator<RegisterRequest> _registerValidator;
+    private readonly IValidator<UpdateProfileRequest> _updateProfileValidator;
 
     public MemberService(
         IMemberRepository memberRepository,
         IHashingService hashingService,
-        IValidator<RegisterRequest> registerValidator)
+        IValidator<RegisterRequest> registerValidator,
+        IValidator<UpdateProfileRequest> updateProfileValidator)
     {
         _memberRepository = memberRepository;
         _hashingService = hashingService;
         _registerValidator = registerValidator;
+        _updateProfileValidator = updateProfileValidator;
     }
 
     public async Task<RegisterResponse> RegisterAsync(RegisterRequest request)
@@ -40,42 +43,16 @@ public class MemberService : IMemberService
         var now = DateTime.UtcNow;
         var member = new Member
         {
-            FirstName = request.FirstName.Trim(),
-            LastName = request.LastName.Trim(),
             Email = normalizedEmail,
             PasswordHash = _hashingService.HashPassword(request.Password),
-            DateOfBirth = request.DateOfBirth,
-            Phone = request.Phone.Trim(),
-            AddressLine1 = request.Address.AddressLine1.Trim(),
-            AddressLine2 = string.IsNullOrWhiteSpace(request.Address.AddressLine2)
-                ? null
-                : request.Address.AddressLine2.Trim(),
-            City = request.Address.City.Trim(),
-            State = request.Address.State.Trim(),
-            Country = request.Address.Country.Trim(),
-            PostalCode = request.Address.PostalCode.Trim(),
             SecurityAnswerHash = _hashingService.HashSecurityAnswer(request.SecurityAnswer),
             CreatedAt = now,
             UpdatedAt = now,
-            Educations = (request.Education ?? [])
-                .Select(e => new Education
-                {
-                    Degree = e.Degree.Trim(),
-                    Institution = e.Institution.Trim(),
-                    YearOfPassing = e.YearOfPassing,
-                    Grade = e.Grade.Trim()
-                })
-                .ToList(),
-            Employments = (request.Employment ?? [])
-                .Select(e => new Employment
-                {
-                    Company = e.Company.Trim(),
-                    Designation = e.Designation.Trim(),
-                    StartDate = e.StartDate,
-                    EndDate = e.EndDate
-                })
-                .ToList()
+            Educations = MapEducations(request.Education),
+            Employments = MapEmployments(request.Employment)
         };
+
+        ApplyProfileDetails(member, request);
 
         var created = await _memberRepository.AddAsync(member);
 
@@ -96,6 +73,73 @@ public class MemberService : IMemberService
         }
 
         return MapToProfileResponse(member);
+    }
+
+    public async Task<ProfileResponse> UpdateProfileAsync(int memberId, UpdateProfileRequest request)
+    {
+        var validationResult = await _updateProfileValidator.ValidateAsync(request);
+        if (!validationResult.IsValid)
+        {
+            throw new AppValidationException(validationResult.ToErrorDetails());
+        }
+
+        var member = await _memberRepository.GetByIdForUpdateAsync(memberId);
+        if (member is null)
+        {
+            throw new NotFoundException("Member not found");
+        }
+
+        ApplyProfileDetails(member, request);
+        member.UpdatedAt = DateTime.UtcNow;
+
+        var newEducations = MapEducations(request.Education);
+        var newEmployments = MapEmployments(request.Employment);
+
+        await _memberRepository.SaveProfileUpdateAsync(member, newEducations, newEmployments);
+
+        return MapToProfileResponse(member);
+    }
+
+    private static void ApplyProfileDetails(Member member, IProfileDetails source)
+    {
+        member.FirstName = source.FirstName.Trim();
+        member.LastName = source.LastName.Trim();
+        member.DateOfBirth = source.DateOfBirth;
+        member.Phone = source.Phone.Trim();
+        member.AddressLine1 = source.Address.AddressLine1.Trim();
+        member.AddressLine2 = string.IsNullOrWhiteSpace(source.Address.AddressLine2)
+            ? null
+            : source.Address.AddressLine2.Trim();
+        member.City = source.Address.City.Trim();
+        member.State = source.Address.State.Trim();
+        member.Country = source.Address.Country.Trim();
+        member.PostalCode = source.Address.PostalCode.Trim();
+    }
+
+    private static List<Education> MapEducations(List<EducationDto>? items)
+    {
+        return (items ?? [])
+            .Select(e => new Education
+            {
+                Degree = e.Degree.Trim(),
+                Institution = e.Institution.Trim(),
+                YearOfPassing = e.YearOfPassing,
+                Grade = e.Grade.Trim()
+            })
+            .ToList();
+    }
+
+    private static List<Employment> MapEmployments(List<EmploymentDto>? items)
+    {
+        return (items ?? [])
+            .Select(e => new Employment
+            {
+                Company = e.Company.Trim(),
+                Designation = e.Designation.Trim(),
+                StartDate = e.StartDate,
+                EndDate = e.EndDate
+            })
+            .ToList();
     }
 
     private static ProfileResponse MapToProfileResponse(Member member)

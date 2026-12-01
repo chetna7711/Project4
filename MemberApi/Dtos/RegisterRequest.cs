@@ -1,6 +1,6 @@
 namespace MemberApi.Dtos;
 
-public class RegisterRequest
+public class RegisterRequest : IProfileDetails
 {
     public string FirstName { get; set; } = string.Empty;
     public string LastName { get; set; } = string.Empty;

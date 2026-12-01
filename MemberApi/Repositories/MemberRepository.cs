@@ -36,11 +36,33 @@ public class MemberRepository : IMemberRepository
             .FirstOrDefaultAsync(m => m.MemberId == memberId);
     }
 
+    public async Task<Member?> GetByIdForUpdateAsync(int memberId)
+    {
+        return await _context.Members
+            .Include(m => m.Educations)
+            .Include(m => m.Employments)
+            .FirstOrDefaultAsync(m => m.MemberId == memberId);
+    }
+
     public async Task<Member> AddAsync(Member member)
     {
         _context.Members.Add(member);
         await _context.SaveChangesAsync();
         return member;
+    }
+
+    public async Task SaveProfileUpdateAsync(
+        Member member,
+        List<Education> newEducations,
+        List<Employment> newEmployments)
+    {
+        _context.Educations.RemoveRange(member.Educations);
+        _context.Employments.RemoveRange(member.Employments);
+
+        member.Educations = newEducations;
+        member.Employments = newEmployments;
+
+        await _context.SaveChangesAsync();
     }
 
     public async Task UpdatePasswordAsync(int memberId, string passwordHash, DateTime updatedAt)

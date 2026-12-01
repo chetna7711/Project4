@@ -13,9 +13,10 @@ public class MemberServiceTests
     private readonly Mock<IMemberRepository> _memberRepositoryMock = new();
     private readonly HashingService _hashingService = new();
     private readonly RegisterRequestValidator _validator = new();
+    private readonly UpdateProfileRequestValidator _updateProfileValidator = new();
 
     private MemberService CreateService() =>
-        new(_memberRepositoryMock.Object, _hashingService, _validator);
+        new(_memberRepositoryMock.Object, _hashingService, _validator, _updateProfileValidator);
 
     private static RegisterRequest CreateValidRequest() => new()
     {
@@ -213,5 +214,118 @@ public class MemberServiceTests
             () => CreateService().GetProfileAsync(999));
 
         Assert.Equal("Member not found", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdateProfileAsync_ValidRequest_UpdatesFieldsAndReplacesLists_WithoutChangingEmailOrHashes()
+    {
+        var originalCreatedAt = DateTime.UtcNow.AddDays(-5);
+        var member = new Member
+        {
+            MemberId = 101,
+            FirstName = "John",
+            LastName = "Doe",
+            Email = "john.doe@example.com",
+            PasswordHash = "original-password-hash",
+            SecurityAnswerHash = "original-answer-hash",
+            DateOfBirth = new DateOnly(1999, 4, 15),
+            Phone = "9876543210",
+            AddressLine1 = "12 MG Road",
+            AddressLine2 = "Near City Mall",
+            City = "Raipur",
+            State = "Chhattisgarh",
+            Country = "India",
+            PostalCode = "492001",
+            CreatedAt = originalCreatedAt,
+            UpdatedAt = originalCreatedAt,
+            Educations =
+            [
+                new Education { EducationId = 1, MemberId = 101, Degree = "Old Degree", Institution = "Old Univ", YearOfPassing = 2019, Grade = "7.0" }
+            ],
+            Employments =
+            [
+                new Employment { EmploymentId = 1, MemberId = 101, Company = "Old Co", Designation = "Intern", StartDate = new DateOnly(2022, 1, 1) }
+            ]
+        };
+
+        _memberRepositoryMock
+            .Setup(r => r.GetByIdForUpdateAsync(101))
+            .ReturnsAsync(member);
+
+        _memberRepositoryMock
+            .Setup(r => r.SaveProfileUpdateAsync(member, It.IsAny<List<Education>>(), It.IsAny<List<Employment>>()))
+            .Callback<Member, List<Education>, List<Employment>>((m, edus, emps) =>
+            {
+                m.Educations = edus;
+                m.Employments = emps;
+            })
+            .Returns(Task.CompletedTask);
+
+        var request = new UpdateProfileRequest
+        {
+            FirstName = "Johnny",
+            LastName = "Smith",
+            DateOfBirth = new DateOnly(1998, 5, 20),
+            Phone = "9998887776",
+            Address = new AddressDto
+            {
+                AddressLine1 = "45 Civil Lines",
+                AddressLine2 = null,
+                City = "Bilaspur",
+                State = "Chhattisgarh",
+                PostalCode = "495001",
+                Country = "India"
+            },
+            Education =
+            [
+                new EducationDto { Degree = "M.Tech", Institution = "NIT", YearOfPassing = 2023, Grade = "9.0 CGPA" }
+            ],
+            Employment = []
+        };
+
+        var result = await CreateService().UpdateProfileAsync(101, request);
+
+        Assert.Equal("Johnny", result.FirstName);
+        Assert.Equal("Smith", result.LastName);
+        Assert.Equal("45 Civil Lines", result.Address.AddressLine1);
+        Assert.Null(result.Address.AddressLine2);
+        Assert.Single(result.Education);
+        Assert.Equal("M.Tech", result.Education[0].Degree);
+        Assert.Empty(result.Employment);
+
+        Assert.Equal("john.doe@example.com", member.Email);
+        Assert.Equal("original-password-hash", member.PasswordHash);
+        Assert.Equal("original-answer-hash", member.SecurityAnswerHash);
+        Assert.True(member.UpdatedAt > originalCreatedAt);
+
+        _memberRepositoryMock.Verify(
+            r => r.SaveProfileUpdateAsync(member, It.IsAny<List<Education>>(), It.IsAny<List<Employment>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateProfileAsync_InvalidPostalCode_ThrowsAppValidationException()
+    {
+        var request = new UpdateProfileRequest
+        {
+            FirstName = "John",
+            LastName = "Doe",
+            DateOfBirth = new DateOnly(1999, 4, 15),
+            Phone = "9876543210",
+            Address = new AddressDto
+            {
+                AddressLine1 = "45 Civil Lines",
+                City = "Raipur",
+                State = "Chhattisgarh",
+                PostalCode = "12",
+                Country = "India"
+            }
+        };
+
+        var ex = await Assert.ThrowsAsync<AppValidationException>(
+            () => CreateService().UpdateProfileAsync(101, request));
+
+        Assert.Contains(ex.Errors, e => e.Field == "address.postalCode");
+        _memberRepositoryMock.Verify(r => r.GetByIdForUpdateAsync(It.IsAny<int>()), Times.Never);
     }
 }
