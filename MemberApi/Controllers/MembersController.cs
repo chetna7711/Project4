@@ -1,3 +1,4 @@
+using MemberApi.Common;
 using MemberApi.Dtos;
 using MemberApi.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -22,5 +23,14 @@ public class MembersController : ControllerBase
     {
         var response = await _memberService.RegisterAsync(request);
         return StatusCode(StatusCodes.Status201Created, response);
+    }
+
+    [Authorize]
+    [HttpGet("me")]
+    public async Task<ActionResult<ProfileResponse>> GetMe()
+    {
+        var memberId = User.GetMemberId();
+        var response = await _memberService.GetProfileAsync(memberId);
+        return Ok(response);
     }
 }

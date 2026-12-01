@@ -86,4 +86,59 @@ public class MemberService : IMemberService
             Message = "Registration successful"
         };
     }
+
+    public async Task<ProfileResponse> GetProfileAsync(int memberId)
+    {
+        var member = await _memberRepository.GetByIdWithDetailsAsync(memberId);
+        if (member is null)
+        {
+            throw new NotFoundException("Member not found");
+        }
+
+        return MapToProfileResponse(member);
+    }
+
+    private static ProfileResponse MapToProfileResponse(Member member)
+    {
+        return new ProfileResponse
+        {
+            MemberId = member.MemberId,
+            FirstName = member.FirstName,
+            LastName = member.LastName,
+            Email = member.Email,
+            DateOfBirth = member.DateOfBirth,
+            Phone = member.Phone,
+            Address = new AddressDto
+            {
+                AddressLine1 = member.AddressLine1,
+                AddressLine2 = member.AddressLine2,
+                City = member.City,
+                State = member.State,
+                PostalCode = member.PostalCode,
+                Country = member.Country
+            },
+            Education = member.Educations
+                .Select(e => new EducationItemDto
+                {
+                    EducationId = e.EducationId,
+                    Degree = e.Degree,
+                    Institution = e.Institution,
+                    YearOfPassing = e.YearOfPassing,
+                    Grade = e.Grade
+                })
+                .ToList(),
+            Employment = member.Employments
+                .Select(e => new EmploymentItemDto
+                {
+                    EmploymentId = e.EmploymentId,
+                    Company = e.Company,
+                    Designation = e.Designation,
+                    StartDate = e.StartDate,
+                    EndDate = e.EndDate
+                })
+                .ToList(),
+            CreatedAt = member.CreatedAt,
+            UpdatedAt = member.UpdatedAt
+        };
+    }
 }
