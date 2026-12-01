@@ -1,0 +1,9 @@
+using MemberApi.Entities;
+
+namespace MemberApi.Repositories;
+
+public interface IMemberRepository
+{
+    Task<bool> EmailExistsAsync(string email);
+    Task<Member> AddAsync(Member member);
+}
